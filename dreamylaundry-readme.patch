@@ -1,0 +1,568 @@
+From d46fadc6995f683ad0446a742f8328d9530c04cf Mon Sep 17 00:00:00 2001
+From: Nabil Faiz <nabilfaiz@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 00:18:43 +0800
+Subject: [PATCH 1/2] docs: tulis ulang README (projek, API, deploy
+ Vercel/Netlify/Neon)
+
+- README root kini mencakup arsitektur, struktur repo, status fitur per sprint,
+  tabel endpoint + hak akses, aturan bisnis, migrasi 001-004, panduan deploy
+  Netlify+Vercel+Neon (Render/render.yaml ditandai usang), daftar uji 16 baris,
+  dan troubleshooting.
+- Tambah api/.env.example (dirujuk dokumentasi tapi belum ada di repo).
+- Catat temuan: salinan lama /src dan /db di root sudah basi (tanpa fulfillment,
+  garment_count, tanpa guard VERCEL; db/ tanpa migrasi 002-004), dan UI Sprint 3
+  memanggil /stats/dashboard, POST /services, PATCH /services/:id yang belum ada.
+---
+ README.md        | 396 +++++++++++++++++++++++++++++++++++++++++------
+ api/.env.example |  24 +++
+ 2 files changed, 375 insertions(+), 45 deletions(-)
+ create mode 100644 api/.env.example
+
+diff --git a/README.md b/README.md
+index 4822509..c34d2a9 100644
+--- a/README.md
++++ b/README.md
+@@ -1,61 +1,367 @@
+-# Dreamy Laundry POS - Database & API
++# Dreamy Laundry POS
+ 
+-PostgreSQL + REST API (Node 20+, Express). Migrasi otomatis saat start.
++Aplikasi point-of-sale untuk **Dreamy Laundry** (Pak Ali) — pencatatan transaksi kasir,
++pelacakan status cucian, dan riwayat nota. Frontend satu halaman tanpa build step,
++REST API Express + PostgreSQL.
+ 
+-## Struktur database
+-`users` (kasir/operator/owner) · `customers` · `services` · `aromas` · `orders` · `order_items` · `order_status_log` · view `v_receivables`
++| | |
++|---|---|
++| Aplikasi | https://dreamylaundry.netlify.app |
++| API | https://dreamylaundry.vercel.app · health check `/health` → `{"ok":true}` |
++| Database | PostgreSQL (Neon, project `Dreamy Laundry`) |
++| Akun uji | `owner` (Owner) · `rina` (Kasir) |
++| Board & dokumen | [Trello backlog](https://trello.com/b/VseRr2KE/pos-dreamy-loundry-product-backlog) · [Sprint 0](https://docs.google.com/document/d/1X05nZ5JwOL9DbZ9Me4fCcgZbCAVaqMD1qTfxfSkIXKU/edit) · [Sprint 1 & Retrospektif](https://docs.google.com/document/d/1wSPVHvWv-QhKs1xSpf_1-uTe-Ys_n7I8XWsrBHfVMk8/edit) |
+ 
+-Aturan yang dijaga langsung oleh database: 
+-- Status hanya boleh maju: antrian → proses → siap → diambil.
+-- Pesanan belum lunas tidak bisa berstatus "diambil".
+-- Nomor HP divalidasi, uang diterima tidak boleh kurang dari total saat lunas.
+-- Nama dan harga layanan disalin ke `order_items`, jadi nota lama tidak berubah kalau harga naik.
+-- Setiap perpindahan status tercatat di `order_status_log` beserta siapa yang mengubah.
+-- Total dihitung ulang di server dari harga di database, bukan dari angka kiriman frontend.
++**Daftar isi** — [Arsitektur](#arsitektur) · [Status fitur](#status-fitur) · [Struktur repo](#struktur-repo) ·
++[Jalankan lokal](#jalankan-lokal) · [API](#api) · [Aturan bisnis](#aturan-bisnis--validasi) ·
++[Migrasi DB](#migrasi-database) · [Deploy](#deploy) · [QA](#pengujian) · [Troubleshoot](#troubleshooting) · [Catatan repo](#catatan-repo) · [Tim](#tim)
++
++---
++
++## Arsitektur
++
++```
++Browser (tablet kasir)
++   │  fetch, Authorization: Bearer <token>
++   ▼
++web/index.html  ──►  window.API_URL = https://dreamylaundry.vercel.app
++   (Netlify, tanpa build)          │
++                                   ▼
++                     API Express di Vercel (serverless, root dir: api)
++                       helmet · CORS · zod · JWT 12 jam · pool pg
++                                   │
++                                   ▼
++                     Neon PostgreSQL — orders, order_items, customers,
++                     services, aromas, users, order_status_log, v_receivables
++```
++
++- `web/config.js` menentukan mode: `window.DEMO = true` menjalankan aplikasi dengan data tiruan
++  offline (tidak perlu API), `false` memakai API sungguhan. `config.local.js` (gitignored)
++  bisa dipakai untuk override alamat API saat development.
++- Semua uang dihitung ulang di server dari harga di `services`; nilai dari frontend tidak dipercaya.
++- Nama & harga layanan disalin ke `order_items` saat nota dibuat, sehingga nota lama tidak berubah
++  kalau tarif diubah nanti.
++
++## Status fitur
++
++| Modul | Status | Catatan |
++|---|---|---|
++| Login & peran (owner / kasir) | ✅ jalan | token JWT 12 jam, rate limit login 10×/15 menit per IP |
++| Pencatatan Transaksi (Kasir) | ✅ jalan | cari/daftar pelanggan, kategori & filter harga, timbangan kg, satuan `pcs`, catatan, diskon (0/5/10 %), metode pengambilan & pembayaran, cetak struk/PDF |
++| Status Pesanan (Kanban) | ✅ jalan | 4 kolom: Antrian → Proses → Siap Diambil → Sudah Diambil (hari ini); jumlah potong, pelabelan rak, pembayaran saat serah terima |
++| Riwayat Transaksi | ✅ jalan | filter periode/status/pembayaran/pencarian, paginasi 50 nota, ringkasan nilai & piutang, detail + cetak |
++| Dashboard statistik & piutang | 🟡 UI tayang, API belum | `dashPage()` memanggil `GET /stats/dashboard?from=&to=` yang **tidak ada** di `api/src/server.js` → owner kena pesan `Gagal (404)` |
++| Layanan & Pengaturan Harga | 🟡 UI tayang, API belum | memakai `GET /services?all=1` (param `all` diabaikan server), `POST /services`, dan `PATCH /services/:id` — ketiganya belum diimplementasikan |
++| Struk digital WhatsApp/Email | ⏸ ditunda | CR-05 |
++
++## Struktur repo
++
++```
++dreamylaundry/
++├── api/                    REST API + skema database  → deploy Vercel (root directory: api)
++│   ├── src/server.js       route, auth, validasi, error handler
++│   ├── src/db.js           pool pg (DATABASE_SSL opsional)
++│   ├── src/migrate.js      pemroses db/migrations + seed (tabel schema_migrations)
++│   ├── db/migrations/      001_init.sql … 004_jumlah_pakaian.sql
++│   ├── db/seed.sql         6 layanan + 4 aroma
++│   ├── db/seed_demo.sql    4 pelanggan contoh (opsional)
++│   ├── vercel.json         semua route → src/server.js (@vercel/node)
++│   ├── docker-compose.yml  alternatif Postgres + API sekali jalan
++│   ├── Dockerfile          alternatif deploy ke VPS/Docker
++│   └── package.json        Node >= 20, ESM
++├── web/                    frontend kasir  → deploy Netlify (branch main, publish: web)
++│   ├── index.html          seluruh UI (HTML + CSS + JS) dalam satu berkas
++│   └── config.js           window.DEMO, window.API_URL
++├── netlify.toml            publish = "web"
++└── DEPLOY.md               catatan deploy Sprint 1 (masih merujuk Render — lihat bagian Deploy)
++```
++
++> Root repo masih menyimpan salinan lama (`/src`, `/db`, `/package.json`, `/we`, `render.yaml`).
++> Yang dipakai sekarang hanya `api/` dan `web/`. Penjelasan lengkap kenapa salinan itu ada dan
++> apa risikonya: [Catatan repo](#catatan-repo).
++
++## Teknologi
++
++Node 20+ · Express 4 · `pg` 8 · `zod` (validasi input) · `jsonwebtoken` · `bcryptjs` · `helmet` · `cors`
++· PostgreSQL 16 (Neon) · frontend vanilla HTML/CSS/JS (tanpa framework, tanpa bundler)
+ 
+ ## Jalankan lokal
++
++**Prasyarat:** Node 20+, akses ke satu database PostgreSQL (Neon atau lokal).
++
+ ```bash
+-cp .env.example .env        # isi JWT_SECRET, password, DATABASE_URL
++git clone https://github.com/alphacarinaee/dreamylaundry.git
++cd dreamylaundry/api
++cp .env.example .env          # isi DATABASE_URL, JWT_SECRET, OWNER_PASSWORD, KASIR_PASSWORD
+ npm install
+-npm run seed                # buat tabel + layanan + aroma + akun owner & rina (kasir)
+-npm run seed:demo           # opsional: tambah 4 pelanggan contoh
+-npm run dev                 # http://localhost:3000/health
++npm run seed                  # migrasi + 6 layanan + 4 aroma + akun owner & rina
++npm run dev                   # http://localhost:3000/health
++```
++
++Lalu arahkan frontend ke API lokal — buat `web/config.local.js` (sudah gitignored):
++
++```js
++window.DEMO = false;
++window.API_URL = "http://localhost:3000";
++```
++
++Buka `web/index.html` (mis. `npx serve web`) dan login sebagai `owner` atau `rina`.
++
++### Variabel lingkungan
++
++| Variabel | Wajib | Contoh / arti |
++|---|---|---|
++| `DATABASE_URL` | ✅ | connection string PostgreSQL (Neon, bentuk pooled) |
++| `DATABASE_SSL` | untuk Neon | `true` — menyalakan TLS pada pool `pg` |
++| `JWT_SECRET` | ✅ | string acak, minimal 24 karakter; server menolak start kalau kurang |
++| `OWNER_PASSWORD` / `KASIR_PASSWORD` | saat `seed` | minimal 8 karakter, dibuat acak |
++| `CORS_ORIGIN` | setelah go-live | alamat frontend persis, tanpa `/` di ujung; default `*` |
++| `PORT` | opsional | default `3000` (tidak dipakai di Vercel) |
++
++### Skrip
++
++| Perintah | Fungsi |
++|---|---|
++| `npm run dev` | mulai API dengan membaca `.env` |
++| `npm run migrate` | terapkan migrasi yang belum tercatat di `schema_migrations` |
++| `npm run seed` | migrasi + data katalog + akun (password dari `.env`) |
++| `npm run seed:demo` | `seed` + 4 pelanggan contoh |
++| `npm start` | migrate lalu jalankan server (cara lama untuk Docker/VPS) |
++
++## API
++
++Semua endpoint (kecuali `/health` dan `POST /auth/login`) membutuhkan header
++`Authorization: Bearer <token>`. Token berlaku 12 jam; kalau expired atau role tidak cocok,
++frontend melakukan logout otomatis dan menampilkan "Sesi berakhir, silakan login lagi".
++
++| Method | Path | Akses | Fungsi |
++|---|---|---|---|
++| `GET` | `/health` | publik | cek API + database → `{"ok":true}` |
++| `POST` | `/auth/login` | publik | `{username,password}` → `{token,user}` (rate limit 10×/15 mnt per IP) |
++| `GET` | `/services` | login | katalog layanan aktif (harga, unit, kategori, estimasi jam) |
++| `GET` | `/aromas` | login | katalog aroma aktif |
++| `GET` | `/customers?q=` | login | cari nama/HP, maksimal 20 baris |
++| `POST` | `/customers` | login | daftarkan pelanggan (nama ≥ 2 huruf, HP 10–16 digit) → `201` |
++| `POST` | `/orders` | login | buat nota; `is_draft:true` untuk simpan sementara |
++| `GET` | `/orders?status=&paid=&q=&from=&to=&drafts=&limit=&offset=` | login | data Kanban & Riwayat (limit maks 200) |
++| `GET` | `/orders/:id` | login | detail nota — menerima `id` angka atau `order_no` |
++| `PATCH` | `/orders/:id/status` | login | maju satu tahap; bisa sertakan `garment_count`, `shelf_code`, `payment` |
++| `GET` | `/stats/summary` | owner & kasir | KPI: jumlah nota, lunas, pendapatan, piutang |
++
++**Contoh — masuk, lalu buat nota 4,5 kg Cuci Komplit Reguler + 1 Bed Cover King**
++
++```bash
++TOKEN=$(curl -s -X POST https://dreamylaundry.vercel.app/auth/login \
++  -H 'Content-Type: application/json' \
++  -d '{"username":"owner","password":"<KASIR/OWNER_PASSWORD>"}' | jq -r .token)
++
++curl -s -X POST https://dreamylaundry.vercel.app/orders \
++  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
++  -d '{"customer_id":1,"aroma_id":1,"payment_method":"tunai","paid_amount":70000,
++       "fulfillment":"ambil","discount_pct":0,
++       "items":[{"service_id":1,"qty":4.5},{"service_id":5,"qty":1}]}'
++```
++
++**Contoh — alur Kanban**
++
++```bash
++# Antrian -> Proses (jumlah potong wajib, 1..999)
++curl -s -X PATCH https://dreamylaundry.vercel.app/orders/12/status \
++  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
++  -d '{"status":"proses","garment_count":18,"shelf_code":"A-07"}'
++
++# Siap -> Diambil untuk nota yang masih belum lunas (sekaligus pembayaran)
++curl -s -X PATCH https://dreamylaundry.vercel.app/orders/12/status \
++  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
++  -d '{"status":"diambil","payment":{"method":"tunai","paid_amount":61500}}'
+ ```
+-Login: `POST /auth/login {"username":"rina","password":"<KASIR_PASSWORD>"}` → token, kirim sebagai `Authorization: Bearer <token>`.
+ 
+-## Deploy opsi A: Neon (database) + Render (API), gratis
+-1. Buat project di neon.tech, salin connection string (sudah `sslmode=require`).
+-2. Dari laptop, isi `.env` dengan connection string itu dan `DATABASE_SSL=true`, lalu jalankan `npm run seed` sekali untuk membuat tabel dan akun.
+-3. Push folder ini ke GitHub. Di Render pilih New → Blueprint, arahkan ke repo (membaca `render.yaml`).
+-4. Isi `DATABASE_URL` (connection string Neon) dan `CORS_ORIGIN` (alamat frontend, mis. `https://nama.netlify.app`).
+-5. Cek `https://<nama-api>.onrender.com/health`.
++### Endpoint yang dipanggil frontend tapi belum ada di API
++
++Versi `web/index.html` terkini (Sprint 3) sudah memanggil endpoint berikut, tetapi
++`api/src/server.js` belum menyediakannya — akibatnya owner melihat pesan error
++(`Gagal (404)`) di menu Dashboard dan Layanan & Harga:
++
++| Dipanggil dari | Permintaan | Status |
++|---|---|---|
++| Dashboard | `GET /stats/dashboard?from=&to=` | ❌ belum ada (yang tersedia baru `GET /stats/summary`) |
++| Layanan & Harga | `GET /services?all=1` | ⚠️ endpoint ada, tapi query `all` diabaikan — hanya `services.active = true` yang keluar, jadi tab "Nonaktif" selalu kosong |
++| Layanan & Harga | `POST /services` (Tambah Layanan) | ❌ 404 |
++| Layanan & Harga | `PATCH /services/:id` (ubah tarif / aktif-nonaktif) | ❌ 404 |
++
++## Aturan bisnis & validasi
++Aturan berikut dijaga di **database** (trigger `orders_guard`) dan divalidasi ulang di API
++dengan `zod`, sehingga tidak bisa dilewati oleh klien:
++
++- Status hanya boleh maju: `antrian → proses → siap → diambil`.
++- Nota belum lunas tidak boleh berpindah ke `diambil` tanpa body `payment`; untuk metode `tunai`,
++  `paid_amount` (uang diterima) tidak boleh kurang dari `total`.
++- Masuk tahap `proses` mewajibkan `garment_count` (1–999 potong) — sesuai CR-01: jumlah pakaian
++  diisi petugas saat memilah.
++- `fulfillment: "antar"` mewajibkan `delivery_address` minimal 5 karakter.
++- Nomor HP divalidasi `^[0-9+ -]{10,16}$`; duplikat dibalas `409`.
++- Nomor nota harian `DL-YYMMDD-0001`, urutannya reset tiap hari (WIB) dan tidak pernah berbenturan
++  walau transaksi harian melebihi 9.999.
++- `discount_pct` dibatasi 0–30 %, `qty` per baris 0 < qty ≤ 999, maksimal 30 baris per nota.
++- Subtotal/total dihitung server dari `services.price`; layanan dengan `price = 0` ditandai
++  "Manual" di frontend. ⚠️ Saat ini `POST /orders` belum menerima harga manual per baris
++  (`custom_price` dikirim frontend tapi tidak divalidasi server) — lihat [Catatan repo](#catatan-repo).
++- Nama, harga, dan unit layanan disalin ke `order_items` (nota historis tetap konsisten).
++- Setiap perpindahan status tercatat di `order_status_log` beserta siapa yang mengubah.
++- Badan permintaan dibatasi 100 KB; `helmet` menyalakan header keamanan standar.
++
++## Migrasi database
++
++`src/migrate.js` menjalankan berkas `api/db/migrations/*.sql` secara terurut, tiap berkas dalam satu
++transaksi dan dicatat di tabel `schema_migrations`, sehingga aman dijalankan berulang.
+ 
+-Plan gratis Render tidur saat sepi, request pertama bisa lambat. Untuk outlet sungguhan pakai plan berbayar atau opsi B.
++| Berkas | Isi |
++|---|---|
++| `001_init.sql` | tabel `users`, `customers`, `services`, `aromas`, `orders`, `order_items`, `order_status_log`; enum; trigger guard & log; view `v_receivables` |
++| `002_nomor_nota_harian.sql` | tabel `order_no_daily` + generator nomor nota `DL-YYMMDD-0001` |
++| `003_metode_pengambilan.sql` | enum `fulfillment_method` (`ambil`/`antar`) + `orders.fulfillment`, `orders.delivery_address` |
++| `004_jumlah_pakaian.sql` | kolom `orders.garment_count` (1–999, kosong untuk pesanan lama) |
++| `db/seed.sql` | 6 layanan + 4 aroma (idempotent, `ON CONFLICT DO NOTHING`) |
++| `db/seed_demo.sql` | 4 pelanggan contoh (opsional, untuk uji) |
+ 
+-## Deploy opsi B: Docker di VPS
+ ```bash
+-# .env berisi: DB_PASSWORD, JWT_SECRET, CORS_ORIGIN, OWNER_PASSWORD, KASIR_PASSWORD
+-docker compose up -d --build
++cd api
++npm run migrate      # hanya migrasi
++npm run seed         # migrasi + katalog + akun owner & rina
++npm run seed:demo    # tambah pelanggan contoh
++```
++
++## Deploy
++
++Kondisi aktif saat ini: **Netlify (web) ↔ Vercel (API) ↔ Neon (PostgreSQL)**.
++
++### 1. Database — Neon
++
++1. Buat project **Dreamy Laundry** di neon.tech, salin *connection string* pooled.
++2. Dari laptop, jalankan seed sekali terhadap database itu (server Vercel **tidak** menjalankan
++   migrasi otomatis):
++   ```bash
++   cd api && cp .env.example .env   # isi DATABASE_URL + DATABASE_SSL=true + JWT_SECRET + password
++   npm install && npm run seed
++   ```
++3. Catatan: `DATABASE_SSL=true` menyalakan TLS pada pool `pg`; string Neon memakai port 5432 (pooled).
++
++### 2. API — Vercel (root directory `api`)
++
++1. Import repo `alphacarinaee/dreamylaundry`, **Root Directory = `api`**, Framework Preset: Other.
++   `api/vercel.json` sudah memetakan semua route ke `src/server.js` lewat `@vercel/node`.
++2. Environment Variables: `DATABASE_URL`, `JWT_SECRET` (≥ 24 karakter, acak),
++   `CORS_ORIGIN` = `https://dreamylaundry.netlify.app`, `DATABASE_SSL=true`.
++3. Deploy, lalu pastikan `https://dreamylaundry.vercel.app/health` mengembalikan `{"ok":true}`.
++   `src/server.js` hanya memanggil `app.listen` ketika `process.env.VERCEL` kosong, sehingga
++   fungsi serverless tetap berjalan.
++
++### 3. Frontend — Netlify
++
++1. Site terhubung ke repo branch `main`, **Base directory = `web`** (`netlify.toml` menyetel
++   `publish = "web"`). Push ke `main` = deploy otomatis.
++2. `web/config.js` berisi `window.DEMO = false` dan `window.API_URL = "https://dreamylaundry.vercel.app"`
++   (tanpa `/` di akhir). Untuk uji lokal gunakan `web/config.local.js` yang tidak ikut ke git.
++3. Cek CORS di konsol browser setelah deploy pertama.
++
++### Alternatif: Docker / VPS
++
++```bash
++cd api
++cp .env.example .env          # DB_PASSWORD, JWT_SECRET, CORS_ORIGIN, OWNER_PASSWORD, KASIR_PASSWORD
++docker compose up -d --build  # api di host:3001 -> container:3000, database postgres:16 host:5432
+ docker compose exec api node src/migrate.js --seed
++docker compose exec db pg_dump -U laundry dreamy_laundry > backup.sql
+ ```
+-Pasang reverse proxy HTTPS (Caddy/Nginx) di depan port 3000. Backup: `docker compose exec db pg_dump -U laundry dreamy_laundry > backup.sql`
+ 
+-## Endpoint
+-| Method | Path | Keterangan |
++Taruh reverse proxy HTTPS (Caddy/Nginx) di depan port 3001. `render.yaml` di root repo adalah sisa
++percobaan deploy sebelumnya dan **tidak dipakai lagi**.
++
++## Pengujian
++
++Lingkungan pengujian: https://dreamylaundry.netlify.app, akun `owner` dan `rina`, di tablet yang akan
++dipakai toko. Perbarui status card di [Trello](https://trello.com/b/VseRr2KE/pos-dreamy-loundry-product-backlog)
++(`To Do` → `Progress` → `Testing` → `Done`) sambil mencentang checklist DoD.
++
++Alur inti yang harus lulus sebelum sprint ditutup:
++
++| # | Uji | Hasil yang benar |
++|---|---|---|
++| 1 | `owner` login / password salah | salah → pesan error; benar → menu Dashboard & Layanan & Harga terlihat |
++| 2 | `rina` (kasir) login | menu owner tidak tampil |
++| 3 | Ketik `sis` di kolom cari pelanggan | daftar pelanggan cocok muncul tanpa menekan tombol |
++| 4 | `+ Pelanggan Baru` dengan HP 5 digit, lalu HP valid | ditolak dengan pesan, lalu tersimpan & otomatis terpilih |
++| 5 | Timbang 4,5 kg + Cuci Komplit Reguler | subtotal Rp 31.500 |
++| 6 | Bed Cover King + tunai, tombol `70k` | total Rp 61.500, kembalian Rp 8.500 |
++| 7 | Simpan nota | muncul nomor `DL-YYMMDD-NNNN`; data masuk tabel `orders` di Neon; tombol **Cetak Struk / PDF** menghasilkan struk rapi |
++| 8 | Kanban: Antrian → **Mulai Proses** tanpa jumlah potong | ditolak: "Isi jumlah pakaian (1 sampai 999 potong)" |
++| 9 | Isi jumlah potong → Proses → Siap | kartu pindah kolom, `garment_count` & rak tersimpan |
++| 10 | Nota `nanti`/belum lunas → Serahkan | form pembayaran muncul; tunai kurang → ditolak; sukses → lunas + kembalian |
++| 11 | Nota `antar` yang lunas → **Tandai Terkirim** | kolom "Sudah Diambil (hari ini)" bertambah; hanya nota hari itu tampil |
++| 12 | Riwayat: filter tanggal terbalik (awal > akhir) | pesan "Tanggal awal tidak boleh setelah tanggal akhir", tanpa request sia-sia |
++| 13 | Riwayat: > 50 nota | tombol **Muat lebih banyak** bekerja, ringkasan KPI sesuai nota termuat |
++| 14 | Matikan jaringan lalu simpan | pesan "Tidak bisa terhubung ke server…" dan nota tidak hilang setengah jalan |
++| 15 | Owner membuka **Dashboard** | ⚠️ *ditemukan*: error `Gagal (404)` karena `GET /stats/dashboard` belum ada di API — catat sebagai defect Sprint 3, bukan regressi Sprint 1–2 |
++| 16 | Owner membuka **Layanan & Harga** → ubah tarif / tambah layanan | ⚠️ *ditemukan*: `PATCH /services/:id` dan `POST /services` belum ada (404); tab "Nonaktif" kosong karena `?all=1` diabaikan server |
++
++## Troubleshooting
++
++| Gejala | Penyebab umum / perbaikan |
++|---|---|
++| "Tidak bisa terhubung ke server" | `API_URL` salah/tanpa `https`, atau fungsi Vercel belum deploy |
++| CORS error di konsol | `CORS_ORIGIN` di Vercel tidak sama persis dengan alamat Netlify (boleh daftar dipisah koma) |
++| Login selalu gagal | seed belum dijalankan ke Neon yang sama, atau password saat seed berbeda |
++| Server menolak start | `JWT_SECRET` kosong / < 24 karakter |
++| Tabel tidak ada / kolom hilang | migrasi belum jalan: `cd api && npm run migrate` |
++| Nomor nota bentrok | `002_nomor_nota_harian.sql` belum diterapkan pada database tersebut |
++
++## Catatan repo
++
++### Kenapa ada `/src` dan `/db` di root padahal sudah ada `/api/src` & `/api/db`?
++
++Repo ini dulunya hanya berisi database + API. Ketika struktur dipindah ke `api/` dan frontend
++ditambah di `web/`, salinan lamanya tidak ikut dihapus. Jadi kedua folder itu bukan duplikat sinkron
++melainkan **versi lama yang tertinggal** dan sudah tidak dipakai deploy (Vercel memakai root directory
++`api`, Netlify memakai `web`).
++
++| Berkas di root | Dibanding `api/` |
++|---|---|
++| `src/db.js`, `src/migrate.js` | identik |
++| `src/server.js` | **basi** — tidak menulis `fulfillment` / `delivery_address` / `garment_count`, tidak menolak status `proses` tanpa jumlah potong, tidak punya `export default app` + guard `VERCEL` (tidak akan jalan sebagai fungsi serverless), dan CORS default masih array |
++| `db/migrations/` | **basi** — hanya `001_init.sql`; `002_nomor_nota_harian`, `003_metode_pengambilan`, `004_jumlah_pakaian` hanya ada di `api/db/migrations/` |
++| `package.json`, `package-lock.json`, `Dockerfile` | identik |
++| `docker-compose.yml` | beda — root memetakan `3000:3000`, `api/` memetakan `3001:3000` |
++
++Risikonya nyata, bukan cuma soal estetika:
++- `npm run dev` dari root menjalankan API lama → nota tanpa metode pengambilan & jumlah potong.
++- `npm run seed` / `migrate` dari root mencoba menerapkan `001_init.sql` lagi ke Neon (tidak ada
++  pencatatan `schema_migrations` versi itu) dan gagal karena tabel sudah ada.
++- `render.yaml` + `DEPLOY.md` masih menyuruh deploy ke Render, padahal API hidup di Vercel.
++
++### Butir bersih-bersih
++
++- [ ] Hapus salinan lama di root: `src/`, `db/`, `package.json`, `package-lock.json`, `Dockerfile`,
++      `docker-compose.yml` (semua sudah ada padanannya di `api/`).
++- [ ] Hapus folder `we/` (sisa, berisi `index.html` lama + `desktop.ini`); frontend aktif ada di `web/`.
++- [ ] Hapus `render.yaml`, dan sinkronkan `DEPLOY.md` dengan bagian [Deploy](#deploy).
++- [ ] Jadikan `api/README.md` pointer singkat saja (dokumen utama = README root).
++- [ ] Sprint 3 (backend): tambahkan `GET /stats/dashboard`, `POST /services`, `PATCH /services/:id`,
++      dan dukung `GET /services?all=1` — UI-nya sudah tayang duluan sehingga menu Dashboard &
++      Layanan & Harga saat ini error untuk owner.
++- [ ] `.env.example` dirujuk dokumentasi tapi belum ada → tambahkan `api/.env.example`.
++- [ ] Belum ada lisensi, topik repo, dan template issue/PR.
++- [ ] Harga manual (layanan dengan `price = 0`) dikirim frontend sebagai `custom_price` tapi
++      `POST /orders` hanya menerima `service_id` + `qty` → total layanan Custom jadi Rp 0.
++- [ ] CR-05 (struk digital WhatsApp/Email) ditunda — jangan masuk acceptance criteria sprint ini.
++
++## Tim
++
++Mata kuliah **MPT B — ITS, 2026** · Kelompok 10 · mitra: Dreamy Laundry (Pak Ali)
++
++| Nama | NIM | Peran |
+ |---|---|---|
+-| POST | /auth/login | token 12 jam |
+-| GET | /services, /aromas | katalog |
+-| GET / POST | /customers?q= | cari nama atau HP / daftar baru |
+-| POST | /orders | buat nota (atau draft dengan `is_draft:true`) |
+-| GET | /orders?status=&paid=&q=&from=&to= | Kanban dan riwayat |
+-| GET | /orders/:id | detail bon (id atau nomor nota) |
+-| PATCH | /orders/:id/status | maju satu tahap; ke "diambil" untuk yang belum lunas sertakan `payment` |
+-| GET | /stats/summary | KPI |
+-
+-Contoh buat nota: `{"customer_id":1,"aroma_id":1,"payment_method":"tunai","paid_amount":70000,"items":[{"service_id":1,"qty":4.5},{"service_id":5,"qty":1}]}`
+-
+-## Sebelum dipakai di produksi
+-- Ganti semua password dan `JWT_SECRET` dengan nilai acak.
+-- Set `CORS_ORIGIN` ke alamat frontend, jangan `*`.
+-- Aktifkan backup otomatis (Neon sudah menyediakan point-in-time restore).
+-- Rate limit login bersifat per-proses (memori); kalau menjalankan banyak instance, pindahkan ke Redis atau proxy.
++| Nabil Faiz Fadlilah | 5026251017 | Scrum Master |
++| Kenzi Martin | 5026251064 | Product Owner |
++| Adrian Maulana Syaval Putra Triar | 5026251097 | Frontend Developer |
++| Bagas Hendra Satrio | 5026211084 | Backend Developer |
++| I Nyoman Yusman Prayatna Sanjaya | 5026251220 | QA / Tester |
+diff --git a/api/.env.example b/api/.env.example
+new file mode 100644
+index 0000000..c286a57
+--- /dev/null
++++ b/api/.env.example
+@@ -0,0 +1,24 @@
++# Dreamy Laundry API - contoh konfigurasi
++# Salin menjadi .env (sudah di-gitignore). JANGAN commit nilai asli.
++# Catatan: node --env-file TIDAK mendukung komentar di belakang nilai, jadi tulis komentar di baris sendiri.
++
++# --- Database (Neon: pakai connection string bertipe pooled) ---
++# Untuk Neon, DATABASE_SSL wajib true.
++DATABASE_URL=postgres://user:password@ep-xxxx.neon.tech/dreamy_laundry?sslmode=require
++DATABASE_SSL=true
++
++# --- Auth ---
++# Acak, minimal 24 karakter. Getar: node -e "console.log(require(\"crypto\").randomBytes(32).toString(\"hex\"))"
++JWT_SECRET=
++
++# --- Akun awal (dipakai `npm run seed`; minimal 8 karakter) ---
++OWNER_PASSWORD=
++KASIR_PASSWORD=
++
++# --- CORS ---
++# Alamat frontend persis, tanpa garis miring di akhir. Dibiarkan kosong berarti "*" (hanya untuk development).
++#pisah beberapa alamat dengan koma: CORS_ORIGIN=https://dreamylaundry.netlify.app,http://localhost:8888
++CORS_ORIGIN=
++
++# --- Server lokal (tidak dipakai saat jalan di Vercel) ---
++PORT=3000
+-- 
+2.47.3
+
+
+From 6c9bc36a226c635956cb17b365ef6da0f005ae69 Mon Sep 17 00:00:00 2001
+From: Nabil Faiz <nabilfaiz@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 00:18:47 +0800
+Subject: [PATCH 2/2] docs: README memuat temuan /src basi + gap endpoint
+ Sprint 3; api/README jadi pointer
+
+---
+ api/README.md | 75 +++++++++++++--------------------------------------
+ 1 file changed, 18 insertions(+), 57 deletions(-)
+
+diff --git a/api/README.md b/api/README.md
+index 8ec8a8f..136d1a0 100644
+--- a/api/README.md
++++ b/api/README.md
+@@ -1,61 +1,22 @@
+-# Dreamy Laundry POS - Database & API
++Dokumentasi lengkap proyek ini (arsitektur, endpoint, aturan bisnis, environment variables,
++deploy, dan daftar uji) ada di [README utama repo](../README.md). Berkas ini hanya menandai isi
++folder `api/`.
++
++| Path | Isi |
++|---|---|
++| `src/server.js` | Express + JWT + validasi zod (Node 20+, ESM) |
++| `src/db.js` | pool `pg`, TLS aktif bila `DATABASE_SSL=true` |
++| `src/migrate.js` | menerapkan `db/migrations/*.sql` lalu seed (tabel `schema_migrations`) |
++| `db/migrations/` | `001_init` … `004_jumlah_pakaian` |
++| `db/seed.sql` | 6 layanan + 4 aroma |
++| `db/seed_demo.sql` | 4 pelanggan contoh (opsional) |
++| `vercel.json` | semua route diarahkan ke `src/server.js` |
++| `.env.example` | contoh konfigurasi — salin ke `.env` |
+ 
+-PostgreSQL + REST API (Node 20+, Express). Migrasi otomatis saat start.
+-
+-## Struktur database
+-`users` (kasir/operator/owner) · `customers` · `services` · `aromas` · `orders` · `order_items` · `order_status_log` · view `v_receivables`
+-
+-Aturan yang dijaga langsung oleh database:
+-- Status hanya boleh maju: antrian → proses → siap → diambil.
+-- Pesanan belum lunas tidak bisa berstatus "diambil".
+-- Nomor HP divalidasi, uang diterima tidak boleh kurang dari total saat lunas.
+-- Nama dan harga layanan disalin ke `order_items`, jadi nota lama tidak berubah kalau harga naik.
+-- Setiap perpindahan status tercatat di `order_status_log` beserta siapa yang mengubah.
+-- Total dihitung ulang di server dari harga di database, bukan dari angka kiriman frontend.
+-
+-## Jalankan lokal
+ ```bash
+-cp .env.example .env        # isi JWT_SECRET, password, DATABASE_URL
++cd api
++cp .env.example .env
+ npm install
+-npm run seed                # buat tabel + layanan + aroma + akun owner & rina (kasir)
+-npm run seed:demo           # opsional: tambah 4 pelanggan contoh
+-npm run dev                 # http://localhost:3000/health
++npm run seed    # migrasi + katalog + akun owner & rina
++npm run dev     # http://localhost:3000/health
+ ```
+-Login: `POST /auth/login {"username":"rina","password":"<KASIR_PASSWORD>"}` → token, kirim sebagai `Authorization: Bearer <token>`.
+-
+-## Deploy opsi A: Neon (database) + Render (API), gratis
+-1. Buat project di neon.tech, salin connection string (sudah `sslmode=require`).
+-2. Dari laptop, isi `.env` dengan connection string itu dan `DATABASE_SSL=true`, lalu jalankan `npm run seed` sekali untuk membuat tabel dan akun.
+-3. Push folder ini ke GitHub. Di Render pilih New → Blueprint, arahkan ke repo (membaca `render.yaml`).
+-4. Isi `DATABASE_URL` (connection string Neon) dan `CORS_ORIGIN` (alamat frontend, mis. `https://nama.netlify.app`).
+-5. Cek `https://<nama-api>.onrender.com/health`.
+-
+-Plan gratis Render tidur saat sepi, request pertama bisa lambat. Untuk outlet sungguhan pakai plan berbayar atau opsi B.
+-
+-## Deploy opsi B: Docker di VPS
+-```bash
+-# .env berisi: DB_PASSWORD, JWT_SECRET, CORS_ORIGIN, OWNER_PASSWORD, KASIR_PASSWORD
+-docker compose up -d --build
+-docker compose exec api node src/migrate.js --seed
+-```
+-Pasang reverse proxy HTTPS (Caddy/Nginx) di depan port 3000. Backup: `docker compose exec db pg_dump -U laundry dreamy_laundry > backup.sql`
+-
+-## Endpoint
+-| Method | Path | Keterangan |
+-|---|---|---|
+-| POST | /auth/login | token 12 jam |
+-| GET | /services, /aromas | katalog |
+-| GET / POST | /customers?q= | cari nama atau HP / daftar baru |
+-| POST | /orders | buat nota (atau draft dengan `is_draft:true`) |
+-| GET | /orders?status=&paid=&q=&from=&to= | Kanban dan riwayat |
+-| GET | /orders/:id | detail bon (id atau nomor nota) |
+-| PATCH | /orders/:id/status | maju satu tahap; ke "diambil" untuk yang belum lunas sertakan `payment` |
+-| GET | /stats/summary | KPI |
+-
+-Contoh buat nota: `{"customer_id":1,"aroma_id":1,"payment_method":"tunai","paid_amount":70000,"items":[{"service_id":1,"qty":4.5},{"service_id":5,"qty":1}]}`
+-
+-## Sebelum dipakai di produksi
+-- Ganti semua password dan `JWT_SECRET` dengan nilai acak.
+-- Set `CORS_ORIGIN` ke alamat frontend, jangan `*`.
+-- Aktifkan backup otomatis (Neon sudah menyediakan point-in-time restore).
+-- Rate limit login bersifat per-proses (memori); kalau menjalankan banyak instance, pindahkan ke Redis atau proxy.
+-- 
+2.47.3
+
