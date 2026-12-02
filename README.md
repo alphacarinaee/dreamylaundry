@@ -49,9 +49,9 @@ web/index.html  ──►  window.API_URL = https://dreamylaundry.vercel.app
 | Login & peran (owner / kasir) | ✅ jalan | token JWT 12 jam, rate limit login 10×/15 menit per IP |
 | Pencatatan Transaksi (Kasir) | ✅ jalan | cari/daftar pelanggan, kategori & filter harga, timbangan kg, satuan `pcs`, catatan, diskon (0/5/10 %), metode pengambilan & pembayaran, cetak struk/PDF |
 | Status Pesanan (Kanban) | ✅ jalan | 4 kolom: Antrian → Proses → Siap Diambil → Sudah Diambil (hari ini); jumlah potong, pelabelan rak, pembayaran saat serah terima |
-| Riwayat Transaksi | ✅ jalan | filter periode/status/pembayaran/pencarian, paginasi 50 nota, ringkasan nilai & piutang, detail + cetak |
-| Dashboard statistik & piutang | 🟡 UI tayang, API belum | `dashPage()` memanggil `GET /stats/dashboard?from=&to=` yang **tidak ada** di `api/src/server.js` → owner kena pesan `Gagal (404)` |
-| Layanan & Pengaturan Harga | 🟡 UI tayang, API belum | memakai `GET /services?all=1` (param `all` diabaikan server), `POST /services`, dan `PATCH /services/:id` — ketiganya belum diimplementasikan |
+| Riwayat Transaksi | ✅ jalan | preset rentang (Hari Ini / 7 Hari / 30 Hari / Semua, default **7 Hari**), pencarian langsung tanpa Enter, paginasi 50 nota, ringkasan nilai & piutang, detail + cetak, empty-state menjelaskan filter aktif |
+| Dashboard statistik & piutang | 🧪 perlu uji QA | `GET /stats/dashboard?from=&to=` sudah tersedia (owner only); angka belum dicocokkan dengan Riwayat |
+| Layanan & Pengaturan Harga | 🧪 perlu uji QA | `POST`/`PATCH /services` & `GET /services?all=1` sudah ada; katalog tarif wawancara masuk lewat migrasi `005` |
 | Struk digital WhatsApp/Email | ⏸ ditunda | CR-05 |
 
 ## Struktur repo
@@ -146,6 +146,7 @@ frontend melakukan logout otomatis dan menampilkan "Sesi berakhir, silakan login
 | `GET` | `/orders?status=&paid=&q=&from=&to=&drafts=&limit=&offset=` | login | data Kanban & Riwayat (limit maks 200) |
 | `GET` | `/orders/:id` | login | detail nota — menerima `id` angka atau `order_no` |
 | `PATCH` | `/orders/:id/status` | login | maju satu tahap; bisa sertakan `garment_count`, `shelf_code`, `payment` |
+| `PATCH` | `/orders/:id` | login | koreksi nota dari Riwayat: catatan, jumlah potong, diskon, metode pengambilan/alamat, dan `mark_paid` |
 | `GET` | `/stats/summary` | owner & kasir | KPI: jumlah nota, lunas, pendapatan, piutang |
 
 **Contoh — masuk, lalu buat nota 4,5 kg Cuci Komplit Reguler + 1 Bed Cover King**
@@ -176,18 +177,17 @@ curl -s -X PATCH https://dreamylaundry.vercel.app/orders/12/status \
   -d '{"status":"diambil","payment":{"method":"tunai","paid_amount":61500}}'
 ```
 
-### Endpoint yang dipanggil frontend tapi belum ada di API
+### Endpoint Sprint 3 dan statusnya
 
-Versi `web/index.html` terkini (Sprint 3) sudah memanggil endpoint berikut, tetapi
-`api/src/server.js` belum menyediakannya — akibatnya owner melihat pesan error
-(`Gagal (404)`) di menu Dashboard dan Layanan & Harga:
+Dashboard serta Layanan & Harga (rente komit `3b10c65` → `5b68202`) sudah punya penyandi di API:
 
 | Dipanggil dari | Permintaan | Status |
 |---|---|---|
-| Dashboard | `GET /stats/dashboard?from=&to=` | ❌ belum ada (yang tersedia baru `GET /stats/summary`) |
-| Layanan & Harga | `GET /services?all=1` | ⚠️ endpoint ada, tapi query `all` diabaikan — hanya `services.active = true` yang keluar, jadi tab "Nonaktif" selalu kosong |
-| Layanan & Harga | `POST /services` (Tambah Layanan) | ❌ 404 |
-| Layanan & Harga | `PATCH /services/:id` (ubah tarif / aktif-nonaktif) | ❌ 404 |
+| Dashboard | `GET /stats/dashboard?from=&to=` | ✅ tersedia, `auth('owner')` |
+| Layanan & Harga | `GET /services?all=1` | ✅ berfungsi — tapi sejak `a63be2a` tidak dibatasi role, kasir juga bisa melihat layanan nonaktif |
+| Layanan & Harga | `POST /services` (Tambah Layanan) | ✅ `auth('owner')` |
+| Layanan & Harga | `PATCH /services/:id` (ubah tarif / aktif-nonaktif) | ✅ `auth('owner')` |
+| Riwayat | `PATCH /orders/:id` (koreksi nota) | ✅ tersedia, belum dibatasi role |
 
 ## Aturan bisnis & validasi
 Aturan berikut dijaga di **database** (trigger `orders_guard`) dan divalidasi ulang di API
@@ -202,10 +202,11 @@ dengan `zod`, sehingga tidak bisa dilewati oleh klien:
 - Nomor HP divalidasi `^[0-9+ -]{10,16}$`; duplikat dibalas `409`.
 - Nomor nota harian `DL-YYMMDD-0001`, urutannya reset tiap hari (WIB) dan tidak pernah berbenturan
   walau transaksi harian melebihi 9.999.
-- `discount_pct` dibatasi 0–30 %, `qty` per baris 0 < qty ≤ 999, maksimal 30 baris per nota.
-- Subtotal/total dihitung server dari `services.price`; layanan dengan `price = 0` ditandai
-  "Manual" di frontend. ⚠️ Saat ini `POST /orders` belum menerima harga manual per baris
-  (`custom_price` dikirim frontend tapi tidak divalidasi server) — lihat [Catatan repo](#catatan-repo).
+- `discount_pct` dibatasi 0–100 %, `qty` per baris 0 < qty ≤ 999, maksimal 30 baris per nota.
+- Subtotal/total dihitung server dari `services.price`. Layanan dengan `price = 0` (mis.
+  "Custom (Baju Satuan, Jas, dan Lainnya)") memakai harga manual dari field `custom_price` per baris;
+  kalau harga manual kosong pesanan ditolak `400 Isi harga manual untuk <nama>`. Nilai
+  `custom_price` untuk layanan berkatalog diabaikan (tetap memakai tarif `services.price`).
 - Nama, harga, dan unit layanan disalin ke `order_items` (nota historis tetap konsisten).
 - Setiap perpindahan status tercatat di `order_status_log` beserta siapa yang mengubah.
 - Badan permintaan dibatasi 100 KB; `helmet` menyalakan header keamanan standar.
@@ -221,6 +222,7 @@ transaksi dan dicatat di tabel `schema_migrations`, sehingga aman dijalankan ber
 | `002_nomor_nota_harian.sql` | tabel `order_no_daily` + generator nomor nota `DL-YYMMDD-0001` |
 | `003_metode_pengambilan.sql` | enum `fulfillment_method` (`ambil`/`antar`) + `orders.fulfillment`, `orders.delivery_address` |
 | `004_jumlah_pakaian.sql` | kolom `orders.garment_count` (1–999, kosong untuk pesanan lama) |
+| `005_katalog_tarif_wawancara.sql` | katalog 13 layanan sesuai hasil wawancara; 6 layanan lama dinonaktifkan (tidak dihapus, masih dirujuk `order_items.service_id`) |
 | `db/seed.sql` | 6 layanan + 4 aroma (idempotent, `ON CONFLICT DO NOTHING`) |
 | `db/seed_demo.sql` | 4 pelanggan contoh (opsional, untuk uji) |
 
@@ -301,8 +303,13 @@ Alur inti yang harus lulus sebelum sprint ditutup:
 | 12 | Riwayat: filter tanggal terbalik (awal > akhir) | pesan "Tanggal awal tidak boleh setelah tanggal akhir", tanpa request sia-sia |
 | 13 | Riwayat: > 50 nota | tombol **Muat lebih banyak** bekerja, ringkasan KPI sesuai nota termuat |
 | 14 | Matikan jaringan lalu simpan | pesan "Tidak bisa terhubung ke server…" dan nota tidak hilang setengah jalan |
-| 15 | Owner membuka **Dashboard** | ⚠️ *ditemukan*: error `Gagal (404)` karena `GET /stats/dashboard` belum ada di API — catat sebagai defect Sprint 3, bukan regressi Sprint 1–2 |
-| 16 | Owner membuka **Layanan & Harga** → ubah tarif / tambah layanan | ⚠️ *ditemukan*: `PATCH /services/:id` dan `POST /services` belum ada (404); tab "Nonaktif" kosong karena `?all=1` diabaikan server |
+| 15 | Owner membuka **Dashboard** | data periode tampil; cocokkan `Pendapatan Periode` dengan total di Riwayat untuk rentang yang sama |
+| 16 | Owner membuka **Layanan & Harga** → ubah tarif / tambah layanan | tersimpan; nota lama tidak berubah harganya (snapshot di `order_items`) |
+| 17 | **TC-034** — pilih layanan kiloan, lalu ubah timbangan (tombol atau kolom Kg) | ✅ diperbaiki: qty, badge kartu, dan total ikut tanpa klik layanan ulang (4,5 kg → Rp 22.500; 6 kg → Rp 30.000) |
+| 18 | Berat dicas ulang ke **0 kg** lalu Simpan | ✅ ditolak: "Berat 0 kg — atur timbangan dulu, atau hapus layanan kiloan" |
+| 19 | **TC-036** — filter harga layanan | ✅ diperbaiki: "< Rp 10.000" | "Rp 10.000 – 20.000" | "> Rp 20.000" tanpa tumpang tindih |
+| 20 | **Nota custom** — layanan Custom diisi Rp 17.000, tunai Rp 20.000 | total Rp 17.000, `order_items.unit_price` 17000, kembalian Rp 3.000; tanpa harga manual → `400 Isi harga manual untuk …` |
+| 21 | **Regresi Riwayat** — ada nota dibuat kemarin, buka Riwayat hari ini | ✅ diperbaiki: default rentang kini **7 Hari** (sebelumnya hanya hari ini, sehingga nota lama tampak "tidak terdeteksi") |
 
 ## Troubleshooting
 
@@ -345,13 +352,14 @@ Risikonya nyata, bukan cuma soal estetika:
 - [ ] Hapus folder `we/` (sisa, berisi `index.html` lama + `desktop.ini`); frontend aktif ada di `web/`.
 - [ ] Hapus `render.yaml`, dan sinkronkan `DEPLOY.md` dengan bagian [Deploy](#deploy).
 - [ ] Jadikan `api/README.md` pointer singkat saja (dokumen utama = README root).
-- [ ] Sprint 3 (backend): tambahkan `GET /stats/dashboard`, `POST /services`, `PATCH /services/:id`,
-      dan dukung `GET /services?all=1` — UI-nya sudah tayang duluan sehingga menu Dashboard &
-      Layanan & Harga saat ini error untuk owner.
+- [ ] `GET /services?all=1` dan `PATCH /orders/:id` belum dibatasi role — tambah `auth('owner')`
+      atau cek `cashier_id` bila kasir tidak boleh mengoreksi nota kasir lain.
+- [ ] Uji ulang Sprint 3 di lingkungan live setelah Vercel mengdeploy `main` (dashboard, tarif,
+      koreksi nota, harga manual).
 - [ ] `.env.example` dirujuk dokumentasi tapi belum ada → tambahkan `api/.env.example`.
 - [ ] Belum ada lisensi, topik repo, dan template issue/PR.
-- [ ] Harga manual (layanan dengan `price = 0`) dikirim frontend sebagai `custom_price` tapi
-      `POST /orders` hanya menerima `service_id` + `qty` → total layanan Custom jadi Rp 0.
+- [x] Harga manual (`custom_price`) sudah diproses `POST /orders` — sebelumnya hilang di `a63be2a`
+      dan membuat nota layanan Custom menjadi Rp 0.
 - [ ] CR-05 (struk digital WhatsApp/Email) ditunda — jangan masuk acceptance criteria sprint ini.
 
 ## Tim

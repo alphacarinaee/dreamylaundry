@@ -109,7 +109,8 @@ const OrderIn = z.object({
   paid_amount: z.number().int().min(0).default(0), is_draft: z.boolean().default(false),
   fulfillment: z.enum(['ambil', 'antar']).default('ambil'), delivery_address: z.string().trim().max(200).optional(),
   garment_count: z.number().int().min(1).max(999).optional(),
-  items: z.array(z.object({ service_id: z.number().int(), qty: z.number().positive().max(999) })).min(1).max(30),
+  items: z.array(z.object({ service_id: z.number().int(), qty: z.number().positive().max(999),
+    custom_price: z.number().int().min(1).max(10000000).optional() })).min(1).max(30),
 });
 
 app.post('/orders', wrap(async (req, res) => {
@@ -122,8 +123,16 @@ app.post('/orders', wrap(async (req, res) => {
     const { rows: svcs } = await c.query('SELECT * FROM services WHERE active AND id = ANY($1)', [ids]);
     if (svcs.length !== ids.length) { await c.query('ROLLBACK'); return res.status(400).json({ error: 'Ada layanan yang tidak ditemukan atau nonaktif' }); }
     const by = Object.fromEntries(svcs.map(s => [s.id, s]));
-    const lines = b.items.map(i => ({ ...i, s: by[i.service_id], amt: Math.round(i.qty * by[i.service_id].price) }));
-    for (const l of lines) if (l.s.unit === 'pcs' && !Number.isInteger(l.qty)) { await c.query('ROLLBACK'); return res.status(400).json({ error: `${l.s.name} harus bilangan bulat (pcs)` }); }
+    const lines = [];
+    for (const i of b.items) {
+      const s = by[i.service_id];
+      // Layanan dengan price = 0 (mis. "Custom (Baju Satuan, Jas, dan Lainnya)") dihitung manual
+      // oleh kasir: harga satuan diambil dari custom_price, bukan dari katalog.
+      const unitPrice = s.price === 0 ? (i.custom_price || 0) : s.price;
+      if (s.price === 0 && !(unitPrice > 0)) { await c.query('ROLLBACK'); return res.status(400).json({ error: `Isi harga manual untuk ${s.name}` }); }
+      if (s.unit === 'pcs' && !Number.isInteger(i.qty)) { await c.query('ROLLBACK'); return res.status(400).json({ error: `${s.name} harus bilangan bulat (pcs)` }); }
+      lines.push({ ...i, s, unitPrice, amt: Math.round(i.qty * unitPrice) });
+    }
     const subtotal = lines.reduce((a, l) => a + l.amt, 0);
     const total = Math.round(subtotal * (100 - b.discount_pct) / 100);
     const pay = b.is_draft || b.payment_method === 'nanti' ? { amt: 0, paid: false }
@@ -136,7 +145,7 @@ app.post('/orders', wrap(async (req, res) => {
       [b.customer_id, req.user.sub, b.aroma_id ?? null, b.note ?? null, subtotal, b.discount_pct, total, b.is_draft, b.payment_method, pay.amt, pay.paid, est,
        b.fulfillment, b.fulfillment === 'antar' ? b.delivery_address : null, b.garment_count ?? null]);
     for (const l of lines)
-      await c.query('INSERT INTO order_items(order_id,service_id,service_name,unit,qty,unit_price) VALUES ($1,$2,$3,$4,$5,$6)', [o.id, l.service_id, l.s.name, l.s.unit, l.qty, l.s.price]);
+      await c.query('INSERT INTO order_items(order_id,service_id,service_name,unit,qty,unit_price) VALUES ($1,$2,$3,$4,$5,$6)', [o.id, l.service_id, l.s.name, l.s.unit, l.qty, l.unitPrice]);
     await c.query('COMMIT');
     res.status(201).json((await pool.query(ORDER_SQL + ' WHERE o.id=$1', [o.id])).rows[0]);
   } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
