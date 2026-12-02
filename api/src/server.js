@@ -104,7 +104,7 @@ const ORDER_SQL = `
 
 const OrderIn = z.object({
   customer_id: z.number().int(), aroma_id: z.number().int().optional(), note: z.string().max(300).optional(),
-  discount_pct: z.number().int().min(0).max(30).default(0),
+  discount_pct: z.number().int().min(0).max(100).default(0),
   payment_method: z.enum(['tunai', 'qris', 'transfer', 'nanti']),
   paid_amount: z.number().int().min(0).default(0), is_draft: z.boolean().default(false),
   fulfillment: z.enum(['ambil', 'antar']).default('ambil'), delivery_address: z.string().trim().max(200).optional(),
@@ -162,6 +162,47 @@ app.get('/orders', wrap(async (req, res) => {
 app.get('/orders/:id', wrap(async (req, res) => {
   const { rows: [o] } = await pool.query(ORDER_SQL + ' WHERE o.id=$1 OR o.order_no=$2', [Number(req.params.id) || 0, req.params.id]);
   o ? res.json(o) : res.status(404).json({ error: 'Pesanan tidak ditemukan' });
+}));
+
+app.patch('/orders/:id', wrap(async (req, res) => {
+  const b = z.object({
+    note: z.string().max(300).nullable().optional(),
+    garment_count: z.number().int().min(1).max(999).nullable().optional(),
+    fulfillment: z.enum(['ambil', 'antar']).optional(),
+    delivery_address: z.string().trim().max(200).nullable().optional(),
+    discount_pct: z.number().int().min(0).max(100).optional(),
+    payment_method: z.enum(['tunai', 'qris']).optional(),
+    paid_amount: z.number().int().min(0).optional(),
+    mark_paid: z.boolean().optional(),
+  }).parse(req.body);
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const { rows: [o] } = await c.query('SELECT * FROM orders WHERE id=$1 AND NOT is_draft FOR UPDATE', [Number(req.params.id)]);
+    if (!o) { await c.query('ROLLBACK'); return res.status(404).json({ error: 'Pesanan tidak ditemukan' }); }
+    const ful = b.fulfillment ?? o.fulfillment;
+    const addr = ful === 'antar' ? (b.delivery_address !== undefined ? b.delivery_address : o.delivery_address) : null;
+    if (ful === 'antar' && (!addr || addr.trim().length < 5)) { await c.query('ROLLBACK'); return res.status(400).json({ error: 'Alamat pengantaran minimal 5 karakter' }); }
+    const disc = b.discount_pct ?? o.discount_pct;
+    const total = Math.round(o.subtotal * (100 - disc) / 100);
+    let pm = b.payment_method ?? o.payment_method;
+    let paidAmt = o.paid_amount;
+    let paidAt = o.paid_at;
+    if (b.mark_paid && !o.paid_at) {
+      pm = b.payment_method || 'tunai';
+      paidAmt = pm === 'tunai' ? (b.paid_amount ?? total) : total;
+      if (paidAmt < total) { await c.query('ROLLBACK'); return res.status(400).json({ error: 'Uang diterima kurang dari total tagihan' }); }
+      paidAt = new Date();
+    } else if (o.paid_at && paidAmt < total) {
+      paidAmt = total;
+    }
+    await c.query(
+      `UPDATE orders SET note=$2, garment_count=$3, fulfillment=$4, delivery_address=$5, discount_pct=$6, total=$7, payment_method=$8, paid_amount=$9, paid_at=$10 WHERE id=$1`,
+      [o.id, b.note !== undefined ? b.note : o.note, b.garment_count !== undefined ? b.garment_count : o.garment_count, ful, addr, disc, total, pm, paidAmt, paidAt]
+    );
+    await c.query('COMMIT');
+    res.json((await pool.query(ORDER_SQL + ' WHERE o.id=$1', [o.id])).rows[0]);
+  } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
 }));
 
 // Maju satu tahap. Dari "siap" -> "diambil" untuk pesanan belum lunas wajib kirim payment.
