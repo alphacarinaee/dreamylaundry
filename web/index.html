@@ -836,7 +836,7 @@ async function save(){
   if(S.ful==='antar'&&S.addr.trim().length<5)return e('Isi alamat pengantaran (minimal 5 karakter)');
   const t=total();if(S.pay==='tunai'&&S.cash<t)return e('Uang diterima kurang dari total tagihan');
   S.busy=true;rNota();
-  try{S.done=awaitapi('/orders',{customer_id:S.cust.id,garment_count:S.pcs>0?S.pcs:undefined,note:S.note||undefined,discount_pct:S.disc,payment_method:S.pay,paid_amount:S.pay==='tunai'?S.cash:0,fulfillment:S.ful,delivery_address:S.ful==='antar'?S.addr.trim():undefined,items:S.cart.map(i=>({service_id:i.id,qty:i.qty,...(i.custom?{custom_price:i.p}:{})}))})}
+  try{S.done=await api('/orders',{customer_id:S.cust.id,garment_count:S.pcs>0?S.pcs:undefined,note:S.note||undefined,discount_pct:S.disc,payment_method:S.pay,paid_amount:S.pay==='tunai'?S.cash:0,fulfillment:S.ful,delivery_address:S.ful==='antar'?S.addr.trim():undefined,items:S.cart.map(i=>({service_id:i.id,qty:i.qty,...(i.custom?{custom_price:i.p}:{})}))})}
   catch(x){S.busy=false;rNota();return e(x.message)}
   S.busy=false;rNota();toast('Nota '+S.done.order_no+' tersimpan')}
 async function regSave(){
