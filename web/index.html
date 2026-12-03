@@ -805,7 +805,8 @@ function rCust(){
 function rNota(){
   const t=total(),ch=S.cash-t,el=$('#nota');
   if(S.done){const o=S.done;el.innerHTML=`<div class="ok">Nota tersimpan<b>#${esc(o.order_no)}</b><div>${esc(o.customer_name)} • ${rp(o.total)}</div><div class="mu">${o.paid?'Lunas'+(o.change_amount?' • kembalian '+rp(o.change_amount):''):dlv(o)?'Belum lunas (bayar saat diantar)':'Belum lunas (bayar saat ambil)'}</div>${dlv(o)?`<div class="mu">Delivery: ${esc(o.delivery_address)}</div>`:''}</div>
-   <div class="row" style="margin-top:12px"><button data-a="print" style="flex:1">Cetak Struk / PDF</button><button class="p" data-a="new" style="flex:1">Transaksi Baru</button></div>`;return}
+   <div class="row" style="margin-top:12px"><button data-a="print" style="flex:1">Cetak Struk / PDF</button><button class="p" data-a="new" style="flex:1">Transaksi Baru</button></div>
+   <button data-a="wa" style="width:100%;margin-top:8px" ${S.waBusy?'disabled':''}>${S.waBusy?'Mengirim...':'Kirim Struk ke WhatsApp'}</button>`;return}
   const estH=S.cart.length?Math.max(...S.cart.map(i=>i.h||48)):48;
   const estD=tgl(new Date(Date.now()+estH*36e5).toISOString());
   el.innerHTML=`<div class="row b"><div><div class="mu" style="font-weight:700;letter-spacing:.04em">NOTA TRANSAKSI KASIR</div><b style="font-size:17px">#BARU (Draft)</b></div><span class="tag">${S.cart.length} Item</span></div>
@@ -872,11 +873,19 @@ async function findCust(q=''){
   try{S.found=await api('/customers?q='+encodeURIComponent(q));const cr2=$('#cr');if(!cr2)return;
     cr2.innerHTML=S.found.length?`<div class="res">${S.found.map((c,i)=>`<button data-pick="${i}">${esc(c.name)} • ${esc(c.phone)}</button>`).join('')}</div>`:(q?'<div class="res"><button disabled>Tidak ditemukan. Pakai + Pelanggan Baru</button></div>':'')}catch(x){toast(x.message)}}
 
+ async function kirimWA(){
+  const o=S.done;if(!o||S.waBusy)return;
+  S.waBusy=true;rNota();
+  try{const r=await api('/orders/'+o.id+'/whatsapp',{});
+    toast(r&&r.demo?'Mode demo: struk tidak benar-benar dikirim':'Struk terkirim ke WhatsApp '+o.customer_name)}
+  catch(e){toast(e.message)}
+  S.waBusy=false;if(S.done===o)rNota()}
+ 
 document.addEventListener('click',ev=>{
   const kd=ev.target.closest('[data-kdet]');if(kd&&!ev.target.closest('button,input,label')){K.det=+kd.dataset.kdet;rBoard();return}
   const b=ev.target.closest('button,[data-a="kclose"]');if(!b)return;const d=b.dataset;
   if(d.a==='login')doLogin();else if(d.a==='logout')logout();
-  else if(d.a==='print')printReceipt(S.done);else if(d.a==='rprint')printReceipt(R.list[R.sel]);
+ else if(d.a==='print')printReceipt(S.done);else if(d.a==='wa')kirimWA();else if(d.a==='rprint')printReceipt(R.list[R.sel]);
   else if(d.a==='custhist'&&S.cust){R.f.q=S.cust.name;R.f.from='';R.f.to='';S.page='riwayat';shell()}
   else if(d.nav){if(d.nav!==S.page){S.page=d.nav;shell()}}
   else if(d.dp){const t=ymd();D.preset=d.dp;D.to=t;D.from=d.dp==='month'?t.slice(0,8)+'01':dayShift(t,-({['7d']:6,['14d']:13,['30d']:29}[d.dp]||13));dashPage()}
