@@ -133,77 +133,13 @@ h2{font-size:15px;font-weight:700;margin:0;letter-spacing:-.01em}.mu{color:var(-
 @keyframes popIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
 @keyframes barGrow{from{transform:scaleY(0);opacity:.4}to{transform:scaleY(1);opacity:1}}
 @keyframes pulseSoft{0%,100%{box-shadow:0 0 0 0 rgba(21,128,61,.25)}50%{box-shadow:0 0 0 5px rgba(21,128,61,0)}}
-<<<<<<< HEAD
-=======
-@keyframes bumpPop{0%{transform:scale(1)}40%{transform:scale(1.07)}100%{transform:scale(1)}}
-aside .nav-btn,button,input,select,textarea{transition:background .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease,transform .12s ease}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(30,136,229,.28);border-color:var(--acc)}
-.grid .svc{animation:fadeUp .24s cubic-bezier(.22,1,.36,1) both}
-.grid .svc:nth-child(2){animation-delay:.025s}.grid .svc:nth-child(3){animation-delay:.05s}
-.grid .svc:nth-child(4){animation-delay:.075s}.grid .svc:nth-child(5){animation-delay:.1s}
-.grid .svc:nth-child(6){animation-delay:.125s}.grid .svc:nth-child(n+7){animation-delay:.15s}
-.board .kcol:nth-child(2){animation-delay:.05s}.board .kcol:nth-child(3){animation-delay:.1s}.board .kcol:nth-child(4){animation-delay:.15s}
-.kc:nth-of-type(2){animation-delay:.04s}.kc:nth-of-type(3){animation-delay:.08s}.kc:nth-of-type(n+4){animation-delay:.12s}
-.tot.bump{animation:bumpPop .34s cubic-bezier(.22,1,.36,1)}
->>>>>>> 4efaa8cc5de6ba8e653f888724f9a559f1ec5c0a
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);backdrop-filter:blur(2px);display:grid;place-items:center;padding:16px;z-index:20;animation:fadeUp .18s ease}
 .modal-card{background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:20px;width:100%;max-width:460px;max-height:90vh;overflow:auto;box-shadow:0 20px 40px rgba(15,23,42,.2);animation:popIn .2s ease}
 .wt-in{font-size:32px;font-weight:800;color:var(--pri);text-align:center;background:transparent;border:1px dashed var(--bd2);border-radius:10px;width:130px;min-height:46px;padding:0 6px;font-variant-numeric:tabular-nums}
 .print-only{display:none}
 @media(max-width:1100px){.board{grid-template-columns:repeat(4,260px)}.cols{grid-template-columns:minmax(0,1fr) 350px}}
-<<<<<<< HEAD
 @media(max-width:900px){.cols,.scale-grid,.dash-grid{grid-template-columns:1fr}aside{width:200px}#view{padding:14px}.gsearch{display:none}.svc-row{flex-direction:column;align-items:stretch}}
-=======
-@media(max-width:900px){.cols,.scale-grid,.dash-grid{grid-template-columns:1fr}aside{width:200px}#view{padding:14px}.svc-row{flex-direction:column;align-items:stretch}}
-.rp{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}.rp button{min-height:32px;padding:0 12px;font-size:12.5px;border-radius:99px}
-.rp button.on{background:var(--pri);border-color:var(--pri);color:#fff;box-shadow:0 2px 8px rgba(0,98,157,.2)}
-.empty{text-align:center;padding:22px 10px;display:flex;flex-direction:column;gap:8px;align-items:center}
-.empty-i{font-size:34px;filter:saturate(1.1)}
-.empty b{font-size:14px;color:var(--tx)}
-.ord .orh{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.ord .chip{font-size:11px;color:var(--mu);font-weight:600}
-#rdet{position:sticky;top:14px}
-@media(max-width:1100px){#rdet{position:static}}
-@media(max-width:900px){.cols>.card#nota{position:sticky;top:8px;order:-1;max-height:52vh;overflow:auto;z-index:4;box-shadow:0 8px 22px rgba(15,23,42,.08)}}
-@media(max-width:700px){
- #app{flex-direction:column}
- aside{width:100%;flex-direction:row;align-items:center;gap:8px;padding:10px 12px;border-right:none;border-bottom:1px solid var(--bd);overflow-x:auto;overflow-y:hidden}
- aside .logo{flex:0 0 auto;padding:0 4px 0 0}.aside-hide,.store-box{display:none!important}
- aside .logo div{display:none} aside .logo svg{width:30px;height:30px}
- .nav-btn{flex:0 0 auto;min-height:38px;font-size:12.5px;padding:0 12px;white-space:nowrap}
- .nav-l svg{width:15px;height:15px}
- header{padding:10px 14px;gap:8px}
- .hdr-l h1{font-size:15px}.hdr-time{font-size:11px}
- .gsearch{display:flex;flex:1 1 160px;min-width:130px;order:3}
- .upill span:last-child{display:none}
- main{min-width:0}#view{padding:12px}
- .board{grid-template-columns:repeat(4,minmax(72vw,1fr));scroll-snap-type:x mandatory;gap:10px}
- .board .kcol{scroll-snap-align:start}
- .grid{grid-template-columns:repeat(2,1fr);gap:10px}
- .kpi{grid-template-columns:repeat(2,1fr)}
- .flt{grid-template-columns:1fr 1fr}
- .wt-val,.wt-in{font-size:26px}.wt-in{width:96px}
-}
-:root{--mu:#4F5F75}
-.svc b,.svc .mu{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.ord>span:first-child,.ord>.mu{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lbl-s{display:none}.rftog{display:none}.cf.hide{display:none}
-.tabs.rp+.rftog{margin-left:6px}
-@media(max-width:700px){
- .lbl-l{display:none}.lbl-s{display:inline}
- .g4 button,.kg button,.tabs button,.rp button{min-height:42px}
- .svc{min-height:126px;padding:12px}.svc b{font-size:13px}.svc .mu{font-size:11.5px}
- .rftog{display:inline-flex;align-items:center;gap:6px;min-height:38px;font-size:12.5px}
- .ord{padding:11px 12px}
-}
-.ord>b.r{white-space:nowrap}
-.ord .row.r{grid-column:1/-1;flex-wrap:wrap;justify-content:flex-end}
-.logo{flex:0 0 auto;align-items:center}
-.kcol>h2{font-size:13.5px;gap:4px}.kcol>h2 span:first-child{white-space:nowrap}
-.tabs.rp{margin-bottom:8px}
-.fhead{gap:10px}.fhead>div{min-width:0}.fhead button{flex:0 0 auto;white-space:nowrap}
->>>>>>> 4efaa8cc5de6ba8e653f888724f9a559f1ec5c0a
 @media print{
   body{background:#fff}
   #app{display:none!important}
@@ -315,14 +251,6 @@ const TABS=[['Semua',null],['Kiloan (Kg)','kiloan'],['Satuan (Pcs)','satuan'],['
 const S0=()=>({cat:null,pf:'',cust:null,found:[],cart:[],w:4.5,pcs:0,note:'',disc:0,pay:'tunai',cash:0,done:null,reg:false,busy:false,ful:'ambil',addr:''});
 let S={user:null,token:null,svcs:[],aromas:[],aroma:null,page:'kasir',...S0()};
 const ymd=(d=new Date())=>d.toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
-<<<<<<< HEAD
-=======
-const ymdOff=n=>new Date(Date.now()+n*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
-const RANGES={today:[ymdOff(0),ymdOff(0)],'7d':[ymdOff(-6),ymdOff(0)],'30d':[ymdOff(-29),ymdOff(0)],all:['','']};
-const RPRES=[['today','Hari Ini'],['7d','7 Hari'],['30d','30 Hari'],['all','Semua']];
-const SHORTCUT={kasir:'Kasir',status:'Pesanan',riwayat:'Riwayat',dash:'Dashboard',cfg:'Harga'};
-const dmy=v=>{if(!v)return 'tanpa batas';const[a,m,d]=v.split('-').map(Number);return new Date(Date.UTC(a,m-1,d)).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})};
->>>>>>> 4efaa8cc5de6ba8e653f888724f9a559f1ec5c0a
 const dayShift=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toLocaleDateString('en-CA',{timeZone:'UTC'})};
 const R0=()=>({f:{q:'',from:ymd(),to:ymd(),paid:'',status:''},list:[],sel:null,more:false,busy:false,err:'',edit:false,saving:false});
 let R=R0();
@@ -702,17 +630,7 @@ function rList(){
   const el=$('#rlist');if(!el)return;const L=R.list;
   if(R.err&&!L.length){el.innerHTML=`<p class="err">${esc(R.err)}</p><button data-a="rretry">Coba lagi</button>`;return}
   if(R.busy&&!L.length){el.innerHTML='<p class="mu">Memuat transaksi...</p>';return}
-<<<<<<< HEAD
   if(!L.length){el.innerHTML='<p class="mu">Tidak ada transaksi pada filter ini.</p>';return}
-=======
-  if(!L.length){
-    const rd=f=>f?`${dmy(f.from)} – ${dmy(f.to)}`:'semua tanggal';
-    el.innerHTML=`<div class="empty"><div class="empty-i">🧺</div>
-     <b>Tidak ada transaksi ${R.f.q?`untuk "${esc(R.f.q)}"`:'pada filter ini'}</b>
-     <p class="mu">Rentang aktif: ${rd(R.f)}${R.f.status?' • status '+esc(STS[R.f.status]||R.f.status):''}${R.f.paid?' • '+(R.f.paid==='true'?'lunas':'belum lunas'):''}</p>
-     <div class="row w" style="justify-content:center;margin-top:4px"><button data-rp="7d">7 Hari</button><button data-rp="30d">30 Hari</button><button class="p" data-rp="all">Semua Tanggal</button></div></div>`;
-    return}
->>>>>>> 4efaa8cc5de6ba8e653f888724f9a559f1ec5c0a
   const sum=(a,f)=>a.reduce((s,o)=>s+(f(o)?o.total:0),0),un=L.filter(o=>!o.paid);
   el.innerHTML=`<div class="kpi"><div><span class="mu">Transaksi</span><b>${L.length}${R.more?'+':''}</b></div>
    <div><span class="mu">Total nilai</span><b>${rp(sum(L,()=>1))}</b></div>
@@ -810,12 +728,7 @@ function rCust(){
 function rNota(){
   const t=total(),ch=S.cash-t,el=$('#nota');
   if(S.done){const o=S.done;el.innerHTML=`<div class="ok">Nota tersimpan<b>#${esc(o.order_no)}</b><div>${esc(o.customer_name)} • ${rp(o.total)}</div><div class="mu">${o.paid?'Lunas'+(o.change_amount?' • kembalian '+rp(o.change_amount):''):dlv(o)?'Belum lunas (bayar saat diantar)':'Belum lunas (bayar saat ambil)'}</div>${dlv(o)?`<div class="mu">Delivery: ${esc(o.delivery_address)}</div>`:''}</div>
-<<<<<<< HEAD
    <div class="row" style="margin-top:12px"><button data-a="print" style="flex:1">Cetak Struk</button><button data-a="wa" style="flex:1">Kirim WA</button><button class="p" data-a="new" style="flex:1">Baru</button></div>`;return}
-=======
-   <div class="row" style="margin-top:12px"><button data-a="print" style="flex:1">Cetak Struk / PDF</button><button class="p" data-a="new" style="flex:1">Transaksi Baru</button></div>
-   <button data-a="wa" style="width:100%;margin-top:8px" ${S.waBusy?'disabled':''}>${S.waBusy?'Mengirim...':'Kirim Struk ke WhatsApp'}</button>`;return}
->>>>>>> 4efaa8cc5de6ba8e653f888724f9a559f1ec5c0a
   const estH=S.cart.length?Math.max(...S.cart.map(i=>i.h||48)):48;
   const estD=tgl(new Date(Date.now()+estH*36e5).toISOString());
   el.innerHTML=`<div class="row b"><div><div class="mu" style="font-weight:700;letter-spacing:.04em">NOTA TRANSAKSI KASIR</div><b style="font-size:17px">#BARU (Draft)</b></div><span class="tag">${S.cart.length} Item</span></div>
@@ -857,59 +770,22 @@ function addSvc(id){const s=S.svcs.find(x=>x.id==id);if(S.done)return;
   const q=s.unit==='kg'?S.w:1,x=S.cart.find(i=>i.id===s.id);
   if(x)x.qty=s.unit==='pcs'?x.qty+1:q;else S.cart.push({id:s.id,n:s.name,u:s.unit,p:s.price,custom:s.price===0,h:s.est_hours||72,qty:q});
   kasir()}
-<<<<<<< HEAD
-=======
-// TC-034: setiap kali berat berubah, semua baris kiloan ikut qty terbaru (termasuk saat 0 kg),
-// badge kartu layanan disinkronkan, dan hanya #nota yang digambar ulang supaya isian catatan,
-// alamat, dan uang diterima tidak hilang seperti pada kasir().
-function syncKgLines(){
-  let chg=false;
-  S.cart.forEach(i=>{if(i.u==='kg'&&i.qty!==S.w){i.qty=S.w;chg=true}});
-  syncSvcBadges();
-  if(!chg&&!S.cart.length)return;
-  rNota();bump($('#nota .tot'))}
-function syncSvcBadges(){
-  document.querySelectorAll('.svc[data-add]').forEach(el=>{
-    const s=S.svcs.find(x=>x.id==el.dataset.add);if(!s)return;
-    const inc=S.cart.find(i=>i.id===s.id),row=el.querySelector('.svc-top .row');
-    if(row)row.innerHTML=inc?`<span class="bd ok">✓ ${inc.qty} ${s.unit}</span>`
-      :(s.category==='express'?`<span class="bd ex">⚡ ${s.est_hours===6?'6 Jam':'1 Hari'}</span>`
-        :s.unit==='pcs'?'<span class="bd st">Satuan</span>':'<span class="bd st">3 Hari</span>');
-    el.classList.toggle('in',!!inc);
-    const pc=el.querySelector('.plus-c');if(pc)pc.textContent=inc?'✓':'+'})}
-function bump(el){if(!el)return;el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump')}
->>>>>>> 4efaa8cc5de6ba8e653f888724f9a559f1ec5c0a
 async function findCust(q=''){
   const cr=$('#cr');if(!cr)return;
   try{S.found=await api('/customers?q='+encodeURIComponent(q));const cr2=$('#cr');if(!cr2)return;
     cr2.innerHTML=S.found.length?`<div class="res">${S.found.map((c,i)=>`<button data-pick="${i}">${esc(c.name)} • ${esc(c.phone)}</button>`).join('')}</div>`:(q?'<div class="res"><button disabled>Tidak ditemukan. Pakai + Pelanggan Baru</button></div>':'')}catch(x){toast(x.message)}}
 
-<<<<<<< HEAD
 async function sendWA(id){
   if(!id)return;
   toast('Mengirim struk ke WhatsApp...');
   try{const r=await api(`/orders/${id}/wa`,{},'POST');toast('Struk WA terkirim ke '+r.target)}
   catch(x){toast(x.message)}}
-=======
- async function kirimWA(){
-  const o=S.done;if(!o||S.waBusy)return;
-  S.waBusy=true;rNota();
-  try{const r=await api('/orders/'+o.id+'/whatsapp',{});
-    toast(r&&r.demo?'Mode demo: struk tidak benar-benar dikirim':'Struk terkirim ke WhatsApp '+o.customer_name)}
-  catch(e){toast(e.message)}
-  S.waBusy=false;if(S.done===o)rNota()}
- 
->>>>>>> 4efaa8cc5de6ba8e653f888724f9a559f1ec5c0a
 document.addEventListener('click',ev=>{
   const kd=ev.target.closest('[data-kdet]');if(kd&&!ev.target.closest('button,input,label')){K.det=+kd.dataset.kdet;rBoard();return}
   const b=ev.target.closest('button,[data-a="kclose"]');if(!b)return;const d=b.dataset;
   if(d.a==='login')doLogin();else if(d.a==='logout')logout();
-<<<<<<< HEAD
   else if(d.a==='print')printReceipt(S.done);else if(d.a==='rprint')printReceipt(R.list[R.sel]);
   else if(d.a==='wa')sendWA(S.done?.id);else if(d.a==='rwa')sendWA(R.list[R.sel]?.id);else if(d.a==='kwa')sendWA(K.det);
-=======
- else if(d.a==='print')printReceipt(S.done);else if(d.a==='wa')kirimWA();else if(d.a==='rprint')printReceipt(R.list[R.sel]);
->>>>>>> 4efaa8cc5de6ba8e653f888724f9a559f1ec5c0a
   else if(d.a==='custhist'&&S.cust){R.f.q=S.cust.name;R.f.from='';R.f.to='';S.page='riwayat';shell()}
   else if(d.nav){if(d.nav!==S.page){S.page=d.nav;shell()}}
   else if(d.dp){const t=ymd();D.preset=d.dp;D.to=t;D.from=d.dp==='month'?t.slice(0,8)+'01':dayShift(t,-({['7d']:6,['14d']:13,['30d']:29}[d.dp]||13));dashPage()}
